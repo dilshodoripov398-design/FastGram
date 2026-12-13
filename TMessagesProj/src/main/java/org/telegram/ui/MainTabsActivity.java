@@ -110,6 +110,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int POSITION_CALLS_OR_SETTINGS = 2;
     private static final int POSITION_PROFILE = 3;
 
+    /** FastGram: pastki bo'limlar o'rniga chapdan ochiladigan menyu (≡). */
+    public static final boolean SIDE_MENU = true;
+    private FastGramSideMenu sideMenu;
+
     private static final int INDEX_CHATS = 0;
     private static final int INDEX_NEWS = 1;
     private static final int INDEX_CONTACTS = 2;
@@ -173,7 +177,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
             public int getBottomOffset(int tag) {
-                return navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN);
+                return navigationBarHeight + (SIDE_MENU ? 0 : dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN));
             }
         };
 
@@ -458,6 +462,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         updateLayout = ApplicationLoader.applicationLoaderInstance.takeUpdateLayout(getParentActivity(), updateLayoutWrapper);
         if (updateLayout != null) {
             updateLayout.updateAppUpdateViews(currentAccount, false);
+        }
+
+        if (SIDE_MENU) {
+            tabsViewWrapper.setVisibility(View.GONE);
+            sideMenu = new FastGramSideMenu(context, this);
+            contentView.addView(sideMenu, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
 
         updateLayout();
@@ -841,6 +851,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public boolean onBackPressed(boolean invoked) {
+        if (sideMenu != null && sideMenu.isOpened()) {
+            if (invoked) {
+                sideMenu.close();
+            }
+            return false;
+        }
         final boolean result = super.onBackPressed(invoked);
         if (result) {
             final int startPosition = getStartPosition();
@@ -969,6 +985,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private boolean canScrollInternal(MotionEvent ev, boolean forward) {
+        if (SIDE_MENU) {
+            return false; // bo'limlar menyudan ochiladi, chatlar ro'yxati yonga surilmaydi
+        }
         final BaseFragment fragment = getCurrentVisibleFragment();
         if (fragment instanceof TabFragmentDelegate) {
             final TabFragmentDelegate delegate = (TabFragmentDelegate) fragment;
@@ -1222,7 +1241,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final float isProfile = 1f - MathUtils.clamp(Math.abs(POSITION_PROFILE - animatedPosition), 0, 1);
         final float hide = 1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(0, 1f, navigationBarHeight);
         float alpha = (1f - isProfile * hide) * animatorTabsVisible.getFloatValue();
-        if (tabletLayout) {
+        if (tabletLayout || SIDE_MENU) {
             alpha = 0.0f;
         }
 
@@ -1262,6 +1281,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         @Override
         public void setTabsVisible(boolean visible) {
             animatorTabsVisible.setValue(visible, true);
+        }
+
+        @Override
+        public void openSideMenu() {
+            if (sideMenu != null) {
+                sideMenu.show();
+            }
         }
     }
 
@@ -1310,7 +1336,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private boolean accountSwitchHintShown;
 
     private void showAccountChangeHint() {
-        if (accountSwitchHintShown) return;
+        if (accountSwitchHintShown || SIDE_MENU) return; // pastki "Profile" yorlig'i yo'q
 
         if (accountSwitchHint == null && HintsController.Hint.AccountSwitchHint.show()) {
             AndroidUtilities.runOnUIThread(() -> {

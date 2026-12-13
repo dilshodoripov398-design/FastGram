@@ -1148,6 +1148,9 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     continue;
                 }
+                if (FastGramKeywords.blocks(messageObject.messageOwner)) { // FastGram: filtrlangan xabar bildirishnoma bermaydi
+                    continue;
+                }
                 if (messageObject.isStoryPush) {
                     long date = messageObject.messageOwner == null ? System.currentTimeMillis() : messageObject.messageOwner.date * 1000L;
                     long dialogId = messageObject.getDialogId();
@@ -4670,7 +4673,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setGroupSummary(true)
                     .setShowWhen(true)
                     .setWhen(((long) lastMessageObject.messageOwner.date) * 1000)
-                    .setColor(0xff11acfa);
+                    .setColor(0xff5b62e0);
 
             long[] vibrationPattern = null;
             Uri sound = null;
@@ -5669,7 +5672,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setContentText(text.toString())
                     .setAutoCancel(true)
                     .setNumber(dialogKey.story ? storyPushMessages.size() : messageObjects.size())
-                    .setColor(0xff11acfa)
+                    .setColor(0xff5b62e0)
                     .setGroupSummary(false)
                     .setWhen(date)
                     .setShowWhen(true)
@@ -5898,7 +5901,7 @@ public class NotificationsController extends BaseController implements Notificat
 
     public static Person.Builder loadRoundAvatar(long dialogId, File avatar, Person.Builder personBuilder) {
         if (dialogId == UserObject.OAUTH) {
-            personBuilder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.ic_launcher_dr));
+            personBuilder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.mipmap.fg_icon_1));
             return personBuilder;
         }
         if (avatar != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

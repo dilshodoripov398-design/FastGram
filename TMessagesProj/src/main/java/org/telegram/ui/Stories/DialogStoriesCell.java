@@ -333,7 +333,53 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         titleView.setFocusableInTouchMode(true);
         addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        telegramLogoView = new ImageView(context);
+        // FastGram: logotip brend gradientida, har 5 soniyada ustidan yengil yaltirash o'tadi
+        telegramLogoView = new ImageView(context) {
+            private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint shine = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private boolean dark;
+            private int lastW;
+
+            {
+                fill.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+                shine.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
+            }
+
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+                final int w = getWidth(), h = getHeight();
+                if (w == 0 || h == 0) {
+                    super.onDraw(canvas);
+                    return;
+                }
+                final boolean d = Theme.isCurrentThemeDark();
+                if (fill.getShader() == null || d != dark || w != lastW) {
+                    dark = d;
+                    lastW = w;
+                    fill.setShader(new android.graphics.LinearGradient(0, 0, w, 0, d ? 0xFF8FB0FF : 0xFF2F7BFF, d ? 0xFFC09BFF : 0xFF7B3FF2, android.graphics.Shader.TileMode.CLAMP));
+                }
+                final int sc = canvas.saveLayer(0, 0, w, h, null);
+                super.onDraw(canvas);
+                canvas.drawRect(0, 0, w, h, fill);
+                final long cycle = 5000, sweep = 1200;
+                final long t = android.os.SystemClock.elapsedRealtime() % cycle;
+                final boolean animate = org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_PARTICLES);
+                if (animate && t < sweep) {
+                    final float band = w * 0.45f;
+                    final float x = -band + t / (float) sweep * (w + band);
+                    shine.setShader(new android.graphics.LinearGradient(x, 0, x + band, 0, new int[]{0x00FFFFFF, 0xB0FFFFFF, 0x00FFFFFF}, null, android.graphics.Shader.TileMode.CLAMP));
+                    canvas.drawRect(0, 0, w, h, shine);
+                }
+                canvas.restoreToCount(sc);
+                if (animate) {
+                    if (t < sweep) {
+                        invalidate();
+                    } else {
+                        postInvalidateDelayed(cycle - t);
+                    }
+                }
+            }
+        };
         telegramLogoView.setContentDescription(getString(R.string.AppName));
         telegramLogoView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         telegramLogoView.setImageResource(R.drawable.telegram_logo_2);
@@ -2156,6 +2202,16 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             }
             premiumHint.show();
         }
+    }
+
+    /** FastGram: x (sarlavha paneli koordinatasida) «FastGram» yozuvining ustidami. */
+    public boolean isTitleHit(float x) {
+        // ekrandagi «FastGram» yozuvi telegramLogoView rasmi; titleView faqat «Ulanmoqda…» kabi holatlarda ko'rinadi
+        if (telegramLogoView == null || telegramLogoView.getVisibility() != View.VISIBLE || telegramLogoView.getAlpha() < 0.5f) {
+            return false;
+        }
+        float left = telegramLogoView.getX();
+        return x >= left - dp(4) && x <= left + telegramLogoView.getWidth() + dp(8);
     }
 
     @Override

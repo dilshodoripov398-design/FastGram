@@ -128,6 +128,7 @@ import org.telegram.messenger.AuthTokensHelper;
 import org.telegram.messenger.BillingController;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.BuildVars;
+import org.telegram.messenger.TelegramQRCodeWriter;
 import org.telegram.messenger.CallReceiver;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.Emoji;
@@ -370,6 +371,11 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private RadialProgressView radialProgressView;
 
     private ImageView proxyButtonView;
+    private ImageView fgQrButton;
+    private ImageView fgBotButton;
+    private AlertDialog fgQrDialog;
+    private ImageView fgQrImage;
+    private final Runnable fgQrPoll = this::fgRequestLoginToken;
     private ProxyDrawable proxyDrawable;
 
     // Open animation stuff
@@ -608,6 +614,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 marginLayoutParams = (MarginLayoutParams) proxyButtonView.getLayoutParams();
                 marginLayoutParams.topMargin = AndroidUtilities.dp(16) + statusBarHeight;
 
+                if (fgQrButton != null) {
+                    marginLayoutParams = (MarginLayoutParams) fgQrButton.getLayoutParams();
+                    marginLayoutParams.topMargin = AndroidUtilities.dp(16) + statusBarHeight;
+                }
+                if (fgBotButton != null) {
+                    marginLayoutParams = (MarginLayoutParams) fgBotButton.getLayoutParams();
+                    marginLayoutParams.topMargin = AndroidUtilities.dp(60) + statusBarHeight;
+                }
+
                 marginLayoutParams = (MarginLayoutParams) radialProgressView.getLayoutParams();
                 marginLayoutParams.topMargin = AndroidUtilities.dp(16) + statusBarHeight;
 
@@ -798,7 +813,28 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         proxyButtonView.setOnClickListener(v -> presentFragment(new ProxyListActivity()));
         proxyButtonView.setAlpha(0f);
         proxyButtonView.setVisibility(View.GONE);
-        sizeNotifierFrameLayout.addView(proxyButtonView, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.TOP, 16, 16, 16, 16));
+        sizeNotifierFrameLayout.addView(proxyButtonView, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.TOP, 16, 16, 56, 16));
+
+        // FastGram: o'ng tepada QR orqali kirish (Telegraph/Plus kabi)
+        fgQrButton = new ImageView(context);
+        fgQrButton.setImageResource(R.drawable.msg_qrcode);
+        fgQrButton.setScaleType(ImageView.ScaleType.CENTER);
+        fgQrButton.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), PorterDuff.Mode.MULTIPLY));
+        fgQrButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector)));
+        fgQrButton.setContentDescription("QR orqali kirish");
+        fgQrButton.setOnClickListener(v -> fgShowQrLogin());
+        fgQrButton.setVisibility(currentViewNum == VIEW_PHONE_INPUT ? View.VISIBLE : View.GONE);
+        sizeNotifierFrameLayout.addView(fgQrButton, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.TOP, 16, 16, 16, 16));
+        // QR ostida: bot token bilan kirish
+        fgBotButton = new ImageView(context);
+        fgBotButton.setImageResource(R.drawable.msg_bot);
+        fgBotButton.setScaleType(ImageView.ScaleType.CENTER);
+        fgBotButton.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), PorterDuff.Mode.MULTIPLY));
+        fgBotButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector)));
+        fgBotButton.setContentDescription("Bot token bilan kirish");
+        fgBotButton.setOnClickListener(v -> fgShowBotLogin());
+        fgBotButton.setVisibility(fgQrButton.getVisibility());
+        sizeNotifierFrameLayout.addView(fgBotButton, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.TOP, 16, 60, 16, 16));
         updateProxyButton(false, true);
 
         radialProgressView = new RadialProgressView(context);
@@ -1533,6 +1569,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     }
 
     public void setPage(@ViewNumber int page, boolean animated, Bundle params, boolean back) {
+        if (fgQrButton != null) {
+            fgQrButton.setVisibility(page == VIEW_PHONE_INPUT ? View.VISIBLE : View.GONE);
+        }
+        if (fgBotButton != null) {
+            fgBotButton.setVisibility(page == VIEW_PHONE_INPUT ? View.VISIBLE : View.GONE);
+        }
         boolean needFloatingButton = page == VIEW_PHONE_INPUT || page == VIEW_REGISTER || page == VIEW_PASSWORD ||
                 page == VIEW_NEW_PASSWORD_STAGE_1 || page == VIEW_NEW_PASSWORD_STAGE_2 || page == VIEW_ADD_EMAIL || page == VIEW_CODE_PHRASE || page == VIEW_CODE_WORD;
         if (page == currentViewNum) {
@@ -1674,6 +1716,140 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         TLRPC.TL_auth_authorization res = new TLRPC.TL_auth_authorization();
         res.user = UserConfig.getInstance(0).getCurrentUser();
         onAuthSuccess(res);
+    }
+
+    // ===== FastGram: QR va bot token bilan kirish =====
+    private void fgShowQrLogin() {
+        Context ctx = getParentActivity();
+        if (ctx == null) return;
+        LinearLayout ll = new LinearLayout(ctx);
+        ll.setOrientation(LinearLayout.VERTICAL);
+        TextView info = new TextView(ctx);
+        info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        info.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        info.setText("Boshqa telefondagi Telegram'da: Sozlamalar → Qurilmalar → «Qurilmani ulash» → shu QR kodni skanerlang.");
+        ll.addView(info, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 4, 24, 12));
+        fgQrImage = new ImageView(ctx);
+        fgQrImage.setBackgroundColor(0xffffffff);
+        fgQrImage.setPadding(dp(12), dp(12), dp(12), dp(12));
+        ll.addView(fgQrImage, LayoutHelper.createLinear(240, 240, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 8));
+        AlertDialog.Builder b = new AlertDialog.Builder(ctx);
+        b.setTitle("QR orqali kirish");
+        b.setView(ll);
+        b.setNegativeButton(getString(R.string.Cancel), null);
+        fgQrDialog = b.create();
+        fgQrDialog.setOnDismissListener(d -> {
+            AndroidUtilities.cancelRunOnUIThread(fgQrPoll);
+            fgQrDialog = null;
+        });
+        showDialog(fgQrDialog);
+        fgRequestLoginToken();
+    }
+
+    private void fgRequestLoginToken() {
+        if (fgQrDialog == null) return;
+        TLRPC.TL_auth_exportLoginToken req = new TLRPC.TL_auth_exportLoginToken();
+        req.api_id = BuildVars.APP_ID;
+        req.api_hash = BuildVars.APP_HASH;
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (r, e) -> AndroidUtilities.runOnUIThread(() -> fgOnLoginToken(r, e)),
+                ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+    }
+
+    private void fgOnLoginToken(TLObject r, TLRPC.TL_error e) {
+        if (fgQrDialog == null) return;
+        if (e != null) {
+            if (e.text != null && e.text.contains("SESSION_PASSWORD_NEEDED")) {
+                fgQrDialog.dismiss();
+                fgRequestPasswordPage();
+                return;
+            }
+            AndroidUtilities.runOnUIThread(fgQrPoll, 5000);
+            return;
+        }
+        if (r instanceof TLRPC.TL_auth_loginToken) {
+            String url = "tg://login?token=" + Base64.encodeToString(((TLRPC.TL_auth_loginToken) r).token, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            try {
+                java.util.HashMap<com.google.zxing.EncodeHintType, Object> hints = new java.util.HashMap<>();
+                hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M);
+                hints.put(com.google.zxing.EncodeHintType.MARGIN, 0);
+                fgQrImage.setImageBitmap(new TelegramQRCodeWriter().encode(url, 768, 768, hints, null));
+            } catch (Exception ex) {
+                FileLog.e(ex);
+            }
+            AndroidUtilities.runOnUIThread(fgQrPoll, 4000); // skanerlangach keyingi so'rov loginTokenSuccess qaytaradi
+        } else if (r instanceof TLRPC.TL_auth_loginTokenMigrateTo) {
+            TLRPC.TL_auth_loginTokenMigrateTo m = (TLRPC.TL_auth_loginTokenMigrateTo) r;
+            ConnectionsManager.getInstance(currentAccount).setDefaultDatacenterId(m.dc_id);
+            TLRPC.TL_auth_importLoginToken req = new TLRPC.TL_auth_importLoginToken();
+            req.token = m.token;
+            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (r2, e2) -> AndroidUtilities.runOnUIThread(() -> fgOnLoginToken(r2, e2)),
+                    ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+        } else if (r instanceof TLRPC.TL_auth_loginTokenSuccess) {
+            TLRPC.auth_Authorization a = ((TLRPC.TL_auth_loginTokenSuccess) r).authorization;
+            fgQrDialog.dismiss();
+            if (a instanceof TLRPC.TL_auth_authorization) {
+                onAuthSuccess((TLRPC.TL_auth_authorization) a);
+            }
+        }
+    }
+
+    private void fgRequestPasswordPage() {
+        TL_account.getPassword req = new TL_account.getPassword();
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (error != null) {
+                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error.text);
+                return;
+            }
+            TL_account.Password password = (TL_account.Password) response;
+            if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
+                AlertsCreator.showUpdateAppAlert(getParentActivity(), getString(R.string.UpdateAppAlert), true);
+                return;
+            }
+            Bundle bundle = new Bundle();
+            SerializedData data = new SerializedData(password.getObjectSize());
+            password.serializeToStream(data);
+            bundle.putString("password", Utilities.bytesToHex(data.toByteArray()));
+            bundle.putString("phoneFormated", "");
+            setPage(VIEW_PASSWORD, true, bundle, false);
+        }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+    }
+
+    private void fgShowBotLogin() {
+        Context ctx = getParentActivity();
+        if (ctx == null) return;
+        EditTextBoldCursor input = new EditTextBoldCursor(ctx);
+        input.setHint("123456:ABC-DEF...");
+        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        input.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
+        input.setSingleLine(true);
+        FrameLayout box = new FrameLayout(ctx);
+        box.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 24, 0, 24, 0));
+        AlertDialog.Builder b = new AlertDialog.Builder(ctx);
+        b.setTitle("Bot token bilan kirish");
+        b.setMessage("@BotFather bergan tokenni kiriting. Bot akkauntida faqat botga kelgan xabarlar ko'rinadi.");
+        b.setView(box);
+        b.setPositiveButton(getString(R.string.OK), (d, w) -> {
+            String token = input.getText().toString().trim();
+            if (!token.matches("\\d+:[A-Za-z0-9_-]{30,}")) {
+                needShowAlert("Bot token", "Token noto'g'ri ko'rinishda.");
+                return;
+            }
+            TLRPC.TL_auth_importBotAuthorization req = new TLRPC.TL_auth_importBotAuthorization();
+            req.api_id = BuildVars.APP_ID;
+            req.api_hash = BuildVars.APP_HASH;
+            req.bot_auth_token = token;
+            int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (r, e) -> AndroidUtilities.runOnUIThread(() -> {
+                needHideProgress(false);
+                if (r instanceof TLRPC.TL_auth_authorization) {
+                    onAuthSuccess((TLRPC.TL_auth_authorization) r);
+                } else {
+                    needShowAlert("Bot token", e != null ? e.text : "Kirib bo'lmadi");
+                }
+            }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagTryDifferentDc | ConnectionsManager.RequestFlagEnableUnauthorized);
+            needShowProgress(reqId);
+        });
+        b.setNegativeButton(getString(R.string.Cancel), null);
+        showDialog(b.create());
     }
 
     private void onAuthSuccess(TLRPC.TL_auth_authorization res) {
@@ -5375,8 +5551,51 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     openFragmentImageView.getAnimatedDrawable().setCurrentFrame(0, false);
                     openFragmentImageView.getAnimatedDrawable().start();
                 }
+                fgPasteCodeFromClipboard();
             }, SHOW_DELAY);
         }
+
+        // FastGram: kod Telegram ilovasiga keladi; foydalanuvchi uni nusxalab qaytsa, o'zimiz qo'yamiz
+        private String fgLastPasted;
+
+        @Override
+        public void onResume() {
+            super.onResume();
+            AndroidUtilities.runOnUIThread(this::fgPasteCodeFromClipboard, 300);
+        }
+
+        private void fgPasteCodeFromClipboard() {
+            try {
+                if (currentType == AUTH_TYPE_FLASH_CALL || codeFieldContainer == null || codeFieldContainer.codeField == null
+                        || length <= 0 || codeFieldContainer.getCode().length() != 0 || nextPressed) {
+                    return;
+                }
+                ClipboardManager cm = (ClipboardManager) ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip().getItemCount() == 0) {
+                    return;
+                }
+                CharSequence clip = cm.getPrimaryClip().getItemAt(0).getText();
+                String code = fgExtractCode(clip == null ? null : clip.toString(), length);
+                if (code != null && !code.equals(fgLastPasted)) {
+                    fgLastPasted = code;
+                    codeFieldContainer.setText(code);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+
+        /** Matndan aynan bitta `len` xonali kodni ajratadi ("Login code: 12345" yoki "12345"); bo'lmasa null. */
+        private String fgExtractCode(String text, int len) {
+        if (text == null || text.length() > 500) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<!\\d)\\d{" + len + "}(?!\\d)").matcher(text);
+        String found = null;
+        while (m.find()) {
+            if (found != null) return null;
+            found = m.group();
+        }
+        return found;
+    }
 
         @Override
         public void didReceivedNotification(int id, int account, Object... args) {

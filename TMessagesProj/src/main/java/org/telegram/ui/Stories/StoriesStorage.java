@@ -205,7 +205,8 @@ public class StoriesStorage {
                     data.reuse();
                 }
                 state.dispose();
-                database.executeFast(String.format(Locale.US, "REPLACE INTO stories_counter VALUES(%d, %d, %d)", dialogId, 0, userStories.max_read_id)).stepThis().dispose();
+                // FastGram: telefondagi (ghost) o'qilgan id serverdagidan katta bo'lsa saqlanib qoladi
+                database.executeFast(String.format(Locale.US, "REPLACE INTO stories_counter VALUES(%d, %d, MAX(%d, IFNULL((SELECT max_read FROM stories_counter WHERE dialog_id = %d), 0)))", dialogId, 0, userStories.max_read_id, dialogId)).stepThis().dispose();
             }
         } catch (Exception e) {
             FileLog.e(e);

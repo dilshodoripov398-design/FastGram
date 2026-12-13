@@ -1602,6 +1602,7 @@ public class LocaleController {
             if (value == null) {
                 value = getInstance().getLocalizedString(key + "_other");
             }
+            value = Brand.apply(key, value);
             value = value.replace("%d", "%1$s");
             value = value.replace("%1$d", "%1$s");
 
@@ -4781,6 +4782,23 @@ public class LocaleController {
 
     @Nullable
     private String getStringV2(String key, @StringRes int stringRes, String fallback) {
+        final String value = getStringRaw(key, stringRes, fallback);
+        if (value == null || Brand.apply(null, value) == value) {
+            return value;
+        }
+        // kalit nomi faqat almashtiriladigan matnlar uchun aniqlanadi; release'da resurs nomlari siqilgan bo'lishi mumkin
+        String name = key;
+        if (name == null && stringRes != 0) {
+            try {
+                name = ApplicationLoader.applicationContext.getResources().getResourceEntryName(stringRes);
+            } catch (Exception ignore) {
+            }
+        }
+        return Brand.apply(name, value);
+    }
+
+    @Nullable
+    private String getStringRaw(String key, @StringRes int stringRes, String fallback) {
         final Context context = ApplicationLoader.applicationContext;
         String value;
 

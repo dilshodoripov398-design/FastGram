@@ -1,5 +1,7 @@
 package org.telegram.ui.Stories;
 
+import org.telegram.messenger.FastGramGhost;
+
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Intent;
@@ -1345,7 +1347,9 @@ public class StoriesController {
             TL_stories.TL_stories_readStories req = new TL_stories.TL_stories_readStories();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.max_id = storyItem.id;
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
+            if (!FastGramGhost.hideStories()) { // ghost: story ko'rilgani bildirilmaydi
+                ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
+            }
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);
             return true;
         }
@@ -1394,13 +1398,15 @@ public class StoriesController {
                 return true;
             }
         }
+        // FastGram: ghost'da o'qilgani faqat telefonda (dialogIdToMaxReadId) — server ro'yxati uni bosib ketmasin
+        final int maxReadId = Math.max(userStories.max_read_id, dialogIdToMaxReadId.get(dialogId, 0));
         for (int i = 0; i < userStories.stories.size(); i++) {
             TL_stories.StoryItem storyItem = userStories.stories.get(i);
             if (storyItem == null) continue;
 //            if (userStories.stories.get(i).justUploaded) {
 //                return true;
 //            }
-            if (storyItem.id > userStories.max_read_id) {
+            if (storyItem.id > maxReadId) {
                 return true;
             }
         }
@@ -1728,8 +1734,9 @@ public class StoriesController {
 
     public int getUnreadStoriesCount(long dialogId) {
         TL_stories.PeerStories userStories = allStoriesMap.get(dialogId);
+        final int maxReadId = Math.max(userStories.max_read_id, dialogIdToMaxReadId.get(dialogId, 0));
         for (int i = 0; i < userStories.stories.size(); i++) {
-            if (userStories.max_read_id < userStories.stories.get(i).id) {
+            if (maxReadId < userStories.stories.get(i).id) {
                 return  userStories.stories.size() - i;
             }
         }
@@ -3773,7 +3780,9 @@ public class StoriesController {
             TL_stories.TL_stories_incrementStoryViews req = new TL_stories.TL_stories_incrementStoryViews();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.id.add(storyId);
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});
+            if (!FastGramGhost.hideStories()) {
+                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});
+            }
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);
             return true;
         }

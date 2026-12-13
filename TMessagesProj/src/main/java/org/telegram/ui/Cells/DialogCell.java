@@ -1632,7 +1632,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 }
                 messageString = formatTopicsNames();
-                String restrictionReason = message != null ? MessagesController.getInstance(message.currentAccount).getRestrictionReason(message.messageOwner.restriction_reason) : null;
+                String restrictionReason = message != null ? org.telegram.messenger.FastGramKeywords.reason(MessagesController.getInstance(message.currentAccount).getRestrictionReason(message.messageOwner.restriction_reason), message.messageOwner) : null;
                 buttonString = message != null ? getMessageStringFormatted(messageFormatType, restrictionReason, messageNameString, true) : "";
                 if (applyName && buttonString.length() >= 0 && messageNameString != null) {
                     SpannableStringBuilder spannableStringBuilder = SpannableStringBuilder.valueOf(buttonString);
@@ -1748,7 +1748,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             }
                         }
                     } else {
-                        String restrictionReason = MessagesController.getInstance(message.currentAccount).getRestrictionReason(message.messageOwner.restriction_reason);
+                        String restrictionReason = org.telegram.messenger.FastGramKeywords.reason(MessagesController.getInstance(message.currentAccount).getRestrictionReason(message.messageOwner.restriction_reason), message.messageOwner);
                         TLRPC.User fromUser = null;
                         TLRPC.Chat fromChat = null;
                         long fromId = message.getFromChatId();
@@ -5761,7 +5761,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (message == null) {
             return;
         }
-        String restrictionReason = MessagesController.getInstance(message.currentAccount).getRestrictionReason(message.messageOwner.restriction_reason);
+        String restrictionReason = org.telegram.messenger.FastGramKeywords.reason(MessagesController.getInstance(message.currentAccount).getRestrictionReason(message.messageOwner.restriction_reason), message.messageOwner);
         if (message != null && message.messageOwner != null && message.messageOwner.media instanceof TLRPC.TL_messageMediaPaidMedia) {
             thumbsCount = 0;
             hasVideoThumb = false;

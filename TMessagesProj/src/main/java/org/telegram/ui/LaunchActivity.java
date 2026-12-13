@@ -6990,6 +6990,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onStop() {
         super.onStop();
+        if (!ChatLock.prompting) {
+            ChatLock.epoch++;
+        }
+        FastGramUpdater.onAppBackground();
         GramWalletStorageAuth.onActivityStopped(this);
         isStarted = false;
         PipCoordinator.getInstance().onActivityStop(this);
@@ -7234,6 +7238,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        FastGramUpdater.check(this, false);
+        // Android 12+ fondan doimiy xizmatni ochishni taqiqlaydi: ilova ochilganda (ruxsat bor payt) qayta yoqamiz
+        ApplicationLoader.startPushService();
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         PipCoordinator.getInstance().onActivityResume(this);

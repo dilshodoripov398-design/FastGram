@@ -133,6 +133,15 @@ public class ApplicationLoader extends Application {
         return applicationLoaderInstance.isStandalone();
     }
 
+    /** FastGram: Google Play uchun AAB (bundleAfat) — ichki yangilagich o'chiq. */
+    public static boolean isPlayBuild() {
+        return applicationLoaderInstance.isPlay();
+    }
+
+    protected boolean isPlay() {
+        return false;
+    }
+
     public static boolean isBetaBuild() {
         return applicationLoaderInstance.isBeta();
     }
@@ -384,13 +393,15 @@ public class ApplicationLoader extends Application {
         if (preferences.contains("pushService")) {
             enabled = preferences.getBoolean("pushService", true);
         } else {
-            enabled = MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
+            // FastGram: Telegram norasmiy ilovalarga FCM push yubormaydi, shuning uchun fon ulanishi standart yoqiq
+            enabled = true;
         }
         if (enabled) {
             try {
-                applicationContext.startService(new Intent(applicationContext, NotificationsService.class));
-            } catch (Throwable ignore) {
-
+                androidx.core.content.ContextCompat.startForegroundService(applicationContext, new Intent(applicationContext, NotificationsService.class));
+            } catch (Throwable e) {
+                // Android 12+ fondan ishga tushirishni taqiqlashi mumkin: ilova keyingi ochilganda yana uriniladi
+                FileLog.e(e);
             }
         } else {
             applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));

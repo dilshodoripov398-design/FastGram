@@ -2905,8 +2905,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         BirthdayController.getInstance(currentAccount).check();
-        additionNavigationBarHeight = hasMainTabs ? dp(MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-        additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        additionNavigationBarHeight = hasMainTabs && !MainTabsActivity.SIDE_MENU ? dp(MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
+        additionFloatingButtonOffset = hasMainTabs && !MainTabsActivity.SIDE_MENU ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
 
         return true;
     }
@@ -3444,6 +3444,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else {
             if (searchString != null || folderId != 0 || communityId != 0) {
                 actionBar.setBackButtonDrawable(backDrawable = new BackDrawable(false));
+            } else if (hasMainTabs && MainTabsActivity.SIDE_MENU) {
+                actionBar.setBackButtonDrawable(new MenuDrawable()); // FastGram: chap menyu
+                actionBar.setBackButtonContentDescription("Menu");
             }
             if (folderId != 0) {
                 actionBar.setTitle(getString(R.string.ArchivedChats));
@@ -3477,7 +3480,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             actionBar.setCastShadows(false);
             actionBar.setClipContent(true);
         //}
+        final float[] fgTouchX = {-1};
+        actionBar.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                fgTouchX[0] = e.getX();
+            }
+            return false;
+        });
         actionBar.setTitleActionRunnable(() -> {
+            // FastGram: «FastGram» yozuvining ustiga bosilsa kanalimiz ochiladi
+            if (!onlySelect && initialDialogsType == DIALOGS_TYPE_DEFAULT && folderId == 0 && communityId == 0 && dialogStoriesCell != null && dialogStoriesCell.isTitleHit(fgTouchX[0])) {
+                String channel = FastGramUpdater.channel();
+                org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), "https://t.me/" + (TextUtils.isEmpty(channel) ? "fastgram_uz" : channel));
+                return;
+            }
             if (initialDialogsType != DIALOGS_TYPE_WIDGET) {
                 hideFloatingButton(false);
             }
@@ -3855,6 +3871,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     } else if (onlySelect || folderId != 0 || communityId != 0) {
                         finishFragment();
+                    } else if (hasMainTabs && mainTabsActivityController != null) {
+                        mainTabsActivityController.openSideMenu();
                     }
                 } else if (id == 1) {
                     if (getParentActivity() == null) {
@@ -4794,6 +4812,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             dialogsHintCell = new DialogsHintCell(context);
             dialogsHintCell.setBackground(Theme.getSelectorDrawable(false));
             updateDialogsHint();
+            if (folderId == 0) FastGramUpdater.onConfig = this::updateDialogsHint;
             CacheControlActivity.calculateTotalSize(size -> {
                 cacheSize = size;
                 updateDialogsHint();
@@ -5281,7 +5300,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         };
         dialogStoriesCell.setActionBar(actionBar);
-        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : dpf2(16.66f));
+        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : hasMainTabs && MainTabsActivity.SIDE_MENU ? dp(49) : dpf2(16.66f)); // ≡ tugmasidan keyin; <50dp bo'lsa sarlavha o'zgarmaydi
         dialogStoriesCell.allowGlobalUpdates = false;
         dialogStoriesCell.setVisibility(View.GONE);
         animateToHasStories = false;
@@ -5560,6 +5579,23 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         };
         updateFilterTabs(true, false);
         rightSlidingDialogContainer.setOpenProgress(0f);
+        if (folderId == 0 && !onlySelect && Theme.getEventType() == 0) {
+            // FastGram: qishki mavsumda chatlar ustida yengil qor; bosilmaydi, bosishlar ro'yxatga o'tadi
+            View snowView = new View(context) {
+                private final org.telegram.ui.Components.SnowflakesEffect snow = new org.telegram.ui.Components.SnowflakesEffect(SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW ? 0 : 1); // kuchsiz qurilmada yengil (100 ta) qor
+
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    if (!LiteMode.isEnabled(LiteMode.FLAG_PARTICLES)) return;
+                    snow.setForcedColor(Theme.isCurrentThemeDark() ? 0xffffffff : 0xff9aa4f0);
+                    snow.onDraw(this, canvas);
+                    invalidate();
+                }
+            };
+            snowView.setAlpha(0.55f);
+            snowView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            contentView.addView(snowView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        }
         contentView.addView(dialogStoriesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogStoriesCell.HEIGHT_IN_DP));
         contentView.addView(rightSlidingDialogContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -5948,6 +5984,24 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         bulletin.show();
     }
 
+    private android.animation.ObjectAnimator fgPulse;
+
+    /** t.me/<kanal> havolasidan kanal nomi, aks holda null. */
+    private static String fgChannelOf(String url) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^https://t\\.me/([A-Za-z0-9_]{5,32})/?$").matcher(url == null ? "" : url);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** E'lon; kanal reklamasi foydalanuvchi kanalga a'zo bo'lsa chiqmaydi. */
+    private String[] fgNotice() {
+        String[] n = FastGramUpdater.notice();
+        String ch = n == null ? null : fgChannelOf(n[1]);
+        if (ch == null) return n;
+        TLObject o = getMessagesController().getUserOrChat(ch);
+        if (o instanceof TLRPC.Chat && !((TLRPC.Chat) o).left && !ChatObject.isNotInChat((TLRPC.Chat) o)) return null;
+        return n;
+    }
+
     private void updateDialogsHint() {
         if (topPanelLayout == null || dialogsHintCell == null || fragmentView == null || getContext() == null) {
             return;
@@ -5960,6 +6014,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 ((RLottieDrawable) ((AvatarDrawable) dialogsHintCell.imageView.getImageReceiver().getStaticThumb()).getCustomIcon()).setMasterParent(null);
             } catch (Exception e) {}
             dialogsHintCell.clear();
+        }
+        if (fgPulse != null) {
+            fgPulse.cancel();
+            fgPulse = null;
+            dialogsHintCell.titleView.setAlpha(1f);
         }
         if (isInPreviewMode()) {
             dialogsHintCellVisible = false;
@@ -5974,6 +6033,42 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 false,
                 true
             );
+        } else if (folderId == 0 && communityId == 0 && FastGramUpdater.availableBanner() != null) {
+            final String[] upd = FastGramUpdater.availableBanner();
+            dialogsHintCellVisible = true;
+            dialogsHintCell.setOnClickListener(v -> FastGramUpdater.check(getParentActivity(), true));
+            dialogsHintCell.setText(upd[0], upd[1]);
+            fgPulse = android.animation.ObjectAnimator.ofFloat(dialogsHintCell.titleView, View.ALPHA, 1f, 0.25f);
+            fgPulse.setDuration(700);
+            fgPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            fgPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            fgPulse.start();
+            dialogsHintCell.setOnCloseListener(v -> {
+                FastGramUpdater.dismissBanner();
+                updateDialogsHint();
+            });
+        } else if (folderId == 0 && communityId == 0 && fgNotice() != null) {
+            final String[] n = fgNotice();  // admin e'loni (kanal reklamasi va h.k.), bot /elon bilan
+            dialogsHintCellVisible = true;
+            dialogsHintCell.setOnClickListener(v -> {
+                if (!n[1].isEmpty()) Browser.openUrl(getContext(), n[1]);
+            });
+            dialogsHintCell.setText("📢 FastGram", n[0]);
+            TLObject chObj = fgChannelOf(n[1]) != null ? getMessagesController().getUserOrChat(fgChannelOf(n[1])) : null;
+            if (chObj instanceof TLRPC.Chat) {  // shortcut: kanal keshda bo'lmasa avatarsiz chiqadi, bir marta ochilgach keyingisida bor
+                dialogsHintCell.showImage();
+                dialogsHintCell.imageView.setRoundRadius(dp(18));
+                dialogsHintCell.imageView.setForUserOrChat(chObj, new AvatarDrawable((TLRPC.Chat) chObj));
+            }
+            fgPulse = android.animation.ObjectAnimator.ofFloat(dialogsHintCell.titleView, View.ALPHA, 1f, 0.25f);  // e'lon sarlavhasi yonib-o'chadi
+            fgPulse.setDuration(700);
+            fgPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            fgPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            fgPulse.start();
+            dialogsHintCell.setOnCloseListener(v -> {
+                FastGramUpdater.dismissNotice();
+                updateDialogsHint();
+            });
         } else if (folderId == 0 && communityId == 0 && getMessagesController().pendingSuggestions.contains("SETUP_PASSKEY")) {
             dialogsHintCellVisible = true;
             dialogsHintCell.setOnClickListener(v -> {
@@ -7035,6 +7130,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public void onResume() {
         super.onResume();
         listViewTick();
+        if (folderId == 0 && (fgPulse != null) != (fgNotice() != null || FastGramUpdater.availableBanner() != null)) updateDialogsHint(); // kanalga qo'shilsa/chiqsa banner darhol yangilanadi
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
         }
@@ -9060,6 +9156,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         selectedDialogs.clear();
         if (backDrawable != null) {
             backDrawable.setRotation(0, true);
+        } else if (hasMainTabs && MainTabsActivity.SIDE_MENU && !onlySelect && actionBar.getBackButton() != null && !(actionBar.getBackButton().getDrawable() instanceof MenuDrawable)) {
+            actionBar.setBackButtonDrawable(new MenuDrawable()); // qidiruvdagi tanlashdan keyin ≡ qaytadi
         }
         if (filterTabsView != null) {
             filterTabsView.animateColorsTo(Theme.key_actionBarTabLine, Theme.key_actionBarTabActiveText, Theme.key_actionBarTabUnactiveText, Theme.key_actionBarTabSelector, Theme.key_windowBackgroundWhite);

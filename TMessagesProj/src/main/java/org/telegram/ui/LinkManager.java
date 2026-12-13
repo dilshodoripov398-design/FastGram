@@ -1257,15 +1257,15 @@ public class LinkManager {
             return true;
         }
         if ("faq".equalsIgnoreCase(first)) {
-            Browser.openUrl(activity, LocaleController.getString(R.string.TelegramFaqUrl));
+            Browser.openUrl(activity, org.telegram.ui.Components.AlertsCreator.FASTGRAM_FAQ_URL);
             return true;
         }
         if ("features".equalsIgnoreCase(first)) {
-            Browser.openUrl(activity, LocaleController.getString(R.string.TelegramFeaturesUrl));
+            Browser.openUrl(activity, org.telegram.ui.Components.AlertsCreator.FASTGRAM_FEATURES_URL);
             return true;
         }
         if ("privacy-policy".equalsIgnoreCase(first)) {
-            Browser.openUrl(activity, LocaleController.getString(R.string.PrivacyPolicyUrl));
+            Browser.openUrl(activity, org.telegram.ui.Components.AlertsCreator.FASTGRAM_PRIVACY_URL);
             return true;
         }
 

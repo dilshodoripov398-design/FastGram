@@ -24,7 +24,8 @@ class TelegramBuildAppPlugin : Plugin<Project> {
 
     private companion object {
         // Last digit of the APK/AAB version code, by the "minApi" flavor.
-        val ABI_VERSION_CODES = mapOf("bundleAfat" to 1, "afat" to 9)
+        // FastGram: Play AAB (9) sayt APK (1) dan katta — saytdan o'rnatganlar doim Play'dan yangilana oladi.
+        val ABI_VERSION_CODES = mapOf("bundleAfat" to 9, "afat" to 1)
     }
 
     override fun apply(project: Project) {

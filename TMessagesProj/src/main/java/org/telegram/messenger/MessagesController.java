@@ -8585,7 +8585,7 @@ public class MessagesController extends BaseController implements NotificationCe
         checkReadTasks();
 
         if (getUserConfig().isClientActivated()) {
-            if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
+            if (!ignoreSetOnline && !FastGramGhost.hideOnline() && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) { // ghost: doim offline holat yuboriladi
                 if (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > 1000) {
                     if (statusSettingState != 1 && (lastStatusUpdateTime == 0 || Math.abs(System.currentTimeMillis() - lastStatusUpdateTime) >= 55000 || offlineSent)) {
                         statusSettingState = 1;
@@ -9456,7 +9456,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {
-        if (action < 0 || action >= sendingTypings.length || dialogId == 0) {
+        if (action < 0 || action >= sendingTypings.length || dialogId == 0 || FastGramGhost.hideTyping()) {
             return false;
         }
         final long selfId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
@@ -10646,6 +10646,19 @@ public class MessagesController extends BaseController implements NotificationCe
                     processLoadedDialogs(dialogsRes, null, null, folderId, 0, count, 0, false, false, false);
                     if (onEmptyCallback != null && dialogsRes.dialogs.isEmpty()) {
                         AndroidUtilities.runOnUIThread(onEmptyCallback);
+                    }
+                } else if (error.text != null && error.text.contains("BOT_METHOD_INVALID")) {
+                    // FastGram: bot akkaunti chatlar ro'yxatini ololmaydi — ro'yxatni tugagan deb belgilab, yangi xabarlarni qabul qilishni boshlaymiz
+                    AndroidUtilities.runOnUIThread(() -> {
+                        dialogsEndReached.put(folderId, true);
+                        serverDialogsEndReached.put(folderId, true);
+                        loadingDialogs.put(folderId, false);
+                        getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+                    });
+                    if (getMessagesStorage().getLastPtsValue() == 0) {
+                        loadCurrentState();
+                    } else {
+                        getDifference();
                     }
                 }
             });
@@ -12510,6 +12523,9 @@ public class MessagesController extends BaseController implements NotificationCe
         long dialogId = messageObject.getDialogId();
         getMessagesStorage().markMessagesContentAsRead(dialogId, arrayList, 0, 0);
         getNotificationCenter().postNotificationName(NotificationCenter.messagesReadContent, dialogId, arrayList);
+        if (FastGramGhost.hideRead()) {
+            return; // ghost: ovozli xabar tinglangani yuboruvchiga bildirilmaydi
+        }
         if (messageObject.getId() < 0) {
             markMessageAsRead(messageObject.getDialogId(), messageObject.messageOwner.random_id, Integer.MIN_VALUE);
         } else {
@@ -12654,7 +12670,9 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         ArrayList<Long> randomIds = new ArrayList<>();
         randomIds.add(randomId);
-        getSecretChatHelper().sendMessagesReadMessage(chat, randomIds, null);
+        if (!FastGramGhost.hideRead()) {
+            getSecretChatHelper().sendMessagesReadMessage(chat, randomIds, null);
+        }
         if (ttl > 0) {
             int time = getConnectionsManager().getCurrentTime();
             getMessagesStorage().createTaskForSecretChat(chat.id, time, time, 0, randomIds);
@@ -12662,6 +12680,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
+        if (FastGramGhost.hideRead()) {
+            return; // ghost: o'qilganlik serverga yuborilmaydi (mahalliy holat allaqachon yangilangan)
+        }
         if (task.replyId != 0 && task.monoForumPeerId == 0) {
             TLRPC.TL_messages_readDiscussion req = new TLRPC.TL_messages_readDiscussion();
             req.msg_id = (int) task.replyId;
@@ -20620,7 +20641,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                         }
                         final boolean kept = hidesRead && isKeptInUnreadList(d, dialogId);
-                        if (sortingDialogFilter.includesDialog(getAccountInstance(), dialogId, d, kept)) {
+                        if (sortingDialogFilter.includesDialog(getAccountInstance(), dialogId, d, kept) && !FastGramHidden.isHidden(currentAccount, d.id)) {
                             if (canAddToForward(d)) {
                                 dialogsForward.add(d);
                             }
@@ -20739,7 +20760,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
 
-            if (addToFolder) {
+            if (addToFolder && !FastGramHidden.isHidden(currentAccount, d.id)) { // FastGram: yashirin chatlar ro'yxatda ko'rinmaydi
                 addDialogToItsFolder(-1, d);
             }
 

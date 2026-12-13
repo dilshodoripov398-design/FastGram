@@ -6205,6 +6205,9 @@ public class MessageObject {
             if (!TextUtils.isEmpty(restrictionReason)) {
                 messageText = restrictionReason;
                 isRestrictedMessage = true;
+            } else if (FastGramKeywords.blocks(messageOwner)) { // FastGram: kalit so'z filtri — cheklangan xabar kabi ko'rsatiladi
+                messageText = FastGramKeywords.HIDDEN;
+                isRestrictedMessage = true;
             } else if (messageOwner.rich_message != null) {
                 messageText = formatRichMessage(messageOwner.rich_message, isOutOwner());
                 messageText = AndroidUtilities.replaceNewLines(messageText);

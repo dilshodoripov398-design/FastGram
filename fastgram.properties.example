@@ -1,0 +1,12 @@
+# Copy to fastgram.properties (it is in .gitignore) and fill in your own values.
+# Telegram API keys: https://my.telegram.org/apps
+APP_ID=
+APP_HASH=
+# Your own release signing key
+RELEASE_STORE_FILE=
+RELEASE_STORE_PASSWORD=
+RELEASE_KEY_ALIAS=
+RELEASE_KEY_PASSWORD=
+# In-app update feed (https only); leave empty to disable
+UPDATE_URL=
+APK_BASE_URL=

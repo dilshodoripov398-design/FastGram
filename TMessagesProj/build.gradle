@@ -159,6 +159,22 @@ android {
 
         multiDexEnabled true
 
+        // API kalitlari fastgram.properties faylida (git'ga kirmaydi)
+        def keys = new Properties()
+        def keysFile = rootProject.file('fastgram.properties')
+        if (keysFile.exists()) keysFile.withInputStream { keys.load(it) }
+        def apiId = (keys['APP_ID'] ?: '').trim()
+        def apiHash = (keys['APP_HASH'] ?: '').trim()
+        if (!(apiId ==~ /\d+/) || !(apiHash ==~ /[0-9a-f]{32}/)) {
+            logger.warn('DIQQAT: fastgram.properties da APP_ID/APP_HASH yo\'q yoki xato, ilovaga kirib bo\'lmaydi')
+            apiId = '0'; apiHash = ''
+        }
+        buildConfigField "int", "APP_ID", apiId
+        buildConfigField "String", "APP_HASH", "\"${apiHash}\""
+        def updateUrl = (keys['UPDATE_URL'] ?: '').trim()
+        if (updateUrl && !updateUrl.startsWith('https://')) throw new GradleException('UPDATE_URL https:// bilan boshlanishi kerak')
+        buildConfigField "String", "UPDATE_URL", "\"${updateUrl}\""
+
         externalNativeBuild {
             cmake {
                 version '3.22.1'

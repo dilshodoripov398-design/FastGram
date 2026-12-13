@@ -1907,12 +1907,18 @@ public class AlertsCreator {
         return path.matches("^/\\w*/[^\\d]*(?:\\?startapp=.*?|)$");
     }
 
+    public static final String FASTGRAM_BOT_URL = "https://t.me/Fastgram_FAQbot";
+    public static final String FASTGRAM_FAQ_URL = "https://fastgram.uz/#savollar";
+    public static final String FASTGRAM_FEATURES_URL = "https://t.me/fastgram_uz";
+    public static final String FASTGRAM_PRIVACY_URL = "https://fastgram.uz/privacy.html";
+
     public static AlertDialog createSupportAlert(BaseFragment fragment, Theme.ResourcesProvider resourcesProvider) {
         if (fragment == null || fragment.getParentActivity() == null) {
             return null;
         }
         final LinkSpanDrawable.LinksTextView message = new LinkSpanDrawable.LinksTextView(fragment.getParentActivity(), fragment.getResourceProvider());
-        Spannable spanned = new SpannableString(Html.fromHtml(LocaleController.getString(R.string.AskAQuestionInfo).replace("\n", "<br>")));
+        // FastGram: savollar Telegram ko'ngillilariga emas, o'z botimizga
+        Spannable spanned = new SpannableString("Savol, taklif yoki muammo bo'lsa, FastGram yordam botiga yozing — tez javob beramiz.");
         URLSpan[] spans = spanned.getSpans(0, spanned.length(), URLSpan.class);
         for (int i = 0; i < spans.length; i++) {
             URLSpan span = spans[i];
@@ -1939,7 +1945,7 @@ public class AlertsCreator {
         AlertDialog.Builder builder1 = new AlertDialog.Builder(fragment.getParentActivity(), resourcesProvider);
         builder1.setView(message);
         builder1.setTitle(LocaleController.getString(R.string.AskAQuestion));
-        builder1.setPositiveButton(LocaleController.getString(R.string.AskButton), (dialogInterface, i) -> performAskAQuestion(fragment));
+        builder1.setPositiveButton("Botga yozish", (dialogInterface, i) -> Browser.openUrl(fragment.getParentActivity(), FASTGRAM_BOT_URL));
         builder1.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         return builder1.create();
     }

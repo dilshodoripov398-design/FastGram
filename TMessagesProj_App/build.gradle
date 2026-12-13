@@ -44,6 +44,11 @@ android {
         localeFilters += ["zz"]
     }
 
+    // FastGram: o'z imzo kaliti fastgram.properties dan (git'ga kirmaydi). Yo'qolsa yangilanish chiqarib bo'lmaydi.
+    def fg = new Properties()
+    def fgFile = rootProject.file('fastgram.properties')
+    if (fgFile.exists()) fgFile.withInputStream { fg.load(it) }
+
     signingConfigs {
         debug {
             storeFile file("../TMessagesProj/config/release.keystore")
@@ -53,10 +58,17 @@ android {
         }
 
         release {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
+            if (fg['RELEASE_STORE_FILE']) {
+                storeFile file(fg['RELEASE_STORE_FILE'])
+                storePassword fg['RELEASE_STORE_PASSWORD']
+                keyAlias fg['RELEASE_KEY_ALIAS']
+                keyPassword fg['RELEASE_KEY_PASSWORD']
+            } else {
+                storeFile file("../TMessagesProj/config/release.keystore")
+                storePassword RELEASE_STORE_PASSWORD
+                keyAlias RELEASE_KEY_ALIAS
+                keyPassword RELEASE_KEY_PASSWORD
+            }
         }
     }
 
@@ -141,7 +153,8 @@ android {
         }
     }
 
-    defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
+    // FastGram: har chiqarilgan versiyada FG_BUILD oshiriladi (Tools/fastgram_release.sh)
+    defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE) * 100 + Integer.parseInt(FG_BUILD)
 
     defaultConfig {
         minSdk 23

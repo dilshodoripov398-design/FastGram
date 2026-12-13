@@ -797,6 +797,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
+        final FastGramThemes.ThemeSpec fgTheme = FastGramThemes.current();
+        items.add(SettingCell.Factory.of(28, fgTheme.headerStart, fgTheme.headerEnd, R.drawable.msg_palette, "Ilova temasi", fgTheme.title));
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
         items.add(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)));
@@ -922,6 +924,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             case 2:
                 presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
                 break;
+            case 28:
+                FastGramThemes.showPicker(getParentActivity(), view, () -> {
+                    if (listView != null && listView.adapter != null) {
+                        listView.adapter.update(false);
+                    }
+                });
+                break;
             case 3:
                 presentSettingFragment(new PrivacySettingsActivity());
                 break;
@@ -967,10 +976,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 showDialog(AlertsCreator.createSupportAlert(this, resourceProvider));
                 break;
             case 18:
-                Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.TelegramFaqUrl));
+                Browser.openUrl(getParentActivity(), org.telegram.ui.Components.AlertsCreator.FASTGRAM_FAQ_URL);
                 break;
             case 19:
-                Browser.openUrl(getParentActivity(), LocaleController.getString(R.string.PrivacyPolicyUrl));
+                Browser.openUrl(getParentActivity(), org.telegram.ui.Components.AlertsCreator.FASTGRAM_PRIVACY_URL);
                 break;
 
             case 20:
@@ -986,7 +995,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 if (MessagesController.getInstance(currentAccount).isFrozen()) {
                     AccountFrozenAlert.show(currentAccount);
                 } else {
-                    Browser.openUrl(getContext(), LocaleController.getString(R.string.TelegramFeaturesUrl));
+                    Browser.openUrl(getContext(), org.telegram.ui.Components.AlertsCreator.FASTGRAM_FEATURES_URL);
                 }
                 break;
             }
@@ -1040,20 +1049,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         try {
             PackageInfo pInfo = ApplicationLoader.applicationContext.getPackageManager().getPackageInfo(ApplicationLoader.applicationContext.getPackageName(), 0);
             int code = pInfo.versionCode / 10;
-            String abi = "";
-            switch (pInfo.versionCode % 10) {
-                case 1:
-                case 2:
-                    abi = "store bundled " + Build.CPU_ABI + " " + Build.CPU_ABI2;
-                    break;
-                default:
-                case 9:
-                    if (ApplicationLoader.isStandaloneBuild()) {
-                        abi = "direct " + Build.CPU_ABI + " " + Build.CPU_ABI2;
-                    } else {
-                        abi = "universal " + Build.CPU_ABI + " " + Build.CPU_ABI2;
-                    }
-                    break;
+            String abi;
+            if (ApplicationLoader.isPlayBuild()) {
+                abi = "store bundled " + Build.CPU_ABI + " " + Build.CPU_ABI2;
+            } else if (ApplicationLoader.isStandaloneBuild()) {
+                abi = "direct " + Build.CPU_ABI + " " + Build.CPU_ABI2;
+            } else {
+                abi = "universal " + Build.CPU_ABI + " " + Build.CPU_ABI2;
             }
             return formatString(R.string.TelegramVersion, String.format(Locale.US, "v%s (%d)\n%s", pInfo.versionName, code, abi));
         } catch (Exception e) {

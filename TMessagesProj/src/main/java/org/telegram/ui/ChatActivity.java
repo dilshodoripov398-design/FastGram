@@ -1302,6 +1302,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    public final static int OPTION_FASTGRAM_BOOKMARK = 9903;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -1712,6 +1713,43 @@ public class ChatActivity extends BaseFragment implements
     private final static int view_as_topics = 59;
 
     private final static int search = 40;
+    private final static int chat_lock = 9901;
+    private final static int chat_hide = 9902;
+    private View chatLockCover;
+    private int chatUnlockedEpoch = -1;
+    private ActionBarMenuItem.Item chatLockItem;
+
+    private void checkChatLock(boolean ask) {
+        if (!(fragmentView instanceof ViewGroup)) {
+            return;
+        }
+        if (!ChatLock.isLocked(currentAccount, getDialogId()) || chatUnlockedEpoch == ChatLock.epoch) {
+            if (chatLockCover != null) {
+                ((ViewGroup) chatLockCover.getParent()).removeView(chatLockCover);
+                chatLockCover = null;
+            }
+            return;
+        }
+        if (chatLockCover == null) {
+            TextView cover = new TextView(fragmentView.getContext());
+            cover.setText("\uD83D\uDD12 Chat qulflangan\nOchish uchun bosing");
+            cover.setGravity(Gravity.CENTER);
+            cover.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+            cover.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            cover.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            cover.setElevation(AndroidUtilities.dp(100));
+            cover.setOnClickListener(v -> checkChatLock(true));
+            ((ViewGroup) fragmentView).addView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            chatLockCover = cover;
+        }
+        if (ask && !inPreviewMode) {
+            AndroidUtilities.hideKeyboard(fragmentView);
+            ChatLock.authenticate(() -> {
+                chatUnlockedEpoch = ChatLock.epoch;
+                checkChatLock(false);
+            }, this::finishFragment);
+        }
+    }
 
     private final static int topic_close = 60;
     private final static int open_forum = 61;
@@ -3797,6 +3835,28 @@ public class ChatActivity extends BaseFragment implements
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(final int id) {
+                if (id == chat_lock) {
+                    // qo'yish ham, olib tashlash ham telefon egasini tasdiqlashni talab qiladi
+                    ChatLock.authenticate(() -> {
+                        ChatLock.setLocked(currentAccount, getDialogId(), !ChatLock.isLocked(currentAccount, getDialogId()));
+                        chatUnlockedEpoch = ChatLock.epoch;
+                        if (chatLockItem != null) {
+                            chatLockItem.setText(ChatLock.menuText(currentAccount, getDialogId()));
+                        }
+                    }, () -> {});
+                    return;
+                }
+                if (id == chat_hide) {
+                    final boolean hide = !org.telegram.messenger.FastGramHidden.isHidden(currentAccount, getDialogId());
+                    org.telegram.messenger.FastGramHidden.setHidden(currentAccount, getDialogId(), hide);
+                    if (hide) {
+                        android.widget.Toast.makeText(getParentActivity(), "Chat yashirildi. Ochish: yon menyu → Yashirin chatlar", android.widget.Toast.LENGTH_LONG).show();
+                        finishFragment();
+                    } else {
+                        android.widget.Toast.makeText(getParentActivity(), "Chat yana ro'yxatda ko'rinadi", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                    return;
+                }
                 // the chat's menu is also opened from the sidebar: what it does is in the chat
                 if (id != chat_menu_options && id != chat_menu_topics_panel && id != -1 && topicsPanel != null && topicsPanel.isOpen()) {
                     topicsPanel.close();
@@ -4501,6 +4561,10 @@ public class ChatActivity extends BaseFragment implements
             }
             if (themeDelegate.isThemeChangeAvailable(true)) {
                 headerItem.lazilyAddSubItem(change_colors, R.drawable.msg_background, LocaleController.getString(R.string.SetWallpapers));
+            }
+            if (!isTopic && chatMode == MODE_DEFAULT) {
+                chatLockItem = headerItem.lazilyAddSubItem(chat_lock, R.drawable.msg_secret, ChatLock.menuText(currentAccount, getDialogId()));
+                headerItem.lazilyAddSubItem(chat_hide, R.drawable.msg_archive_hide, org.telegram.messenger.FastGramHidden.menuText(currentAccount, getDialogId()));
             }
             if (currentUser != null && currentUser.self && getDialogId() != UserObject.VERIFY) {
                 headerItem.lazilyAddSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
@@ -9181,6 +9245,7 @@ public class ChatActivity extends BaseFragment implements
             });
         }
 
+        checkChatLock(false);
         return fragmentView;
     }
 
@@ -31308,6 +31373,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        checkChatLock(true);
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
@@ -32623,6 +32689,14 @@ public class ChatActivity extends BaseFragment implements
                 icons.add(R.drawable.msg_calendar2);
             }
 
+            if (!suggestEdit && !options.isEmpty() && chatMode == MODE_DEFAULT && selectedObject != null && selectedObject.getId() > 0 && currentEncryptedChat == null) {
+                // FastGram: xatcho'p — «O'chirish» dan oldin
+                int at = options.indexOf(OPTION_DELETE);
+                if (at < 0) at = options.size();
+                items.add(at, org.telegram.messenger.FastGramBookmarks.has(currentAccount, dialog_id, selectedObject.getId()) ? "Xatcho'pdan olib tashlash" : "Xatcho'pga qo'shish");
+                options.add(at, OPTION_FASTGRAM_BOOKMARK);
+                icons.add(at, R.drawable.msg_fave);
+            }
             if (options.isEmpty() && optionsView == null) {
                 return false;
             }
@@ -35018,6 +35092,12 @@ public class ChatActivity extends BaseFragment implements
                 DialogsActivity fragment = new DialogsActivity(args);
                 fragment.setDelegate(this);
                 presentFragment(fragment);
+                break;
+            }
+            case OPTION_FASTGRAM_BOOKMARK: {
+                CharSequence t = selectedObject.caption != null ? selectedObject.caption : selectedObject.messageText;
+                boolean added = org.telegram.messenger.FastGramBookmarks.toggle(currentAccount, dialog_id, selectedObject.getId(), t);
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.done, added ? "🔖 Xatcho'pga qo'shildi. Yon menyu → Xatcho'plar" : "Xatcho'pdan olib tashlandi").show();
                 break;
             }
             case OPTION_COPY: {
