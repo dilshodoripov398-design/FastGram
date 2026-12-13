@@ -4,7 +4,7 @@ Source code of **FastGram** (`uz.fastgram.messenger`), an unofficial Uzbek-langu
 
 FastGram is an independent app. It is not affiliated with or endorsed by Telegram FZ-LLC.
 
-- Website and downloads: https://fastgram.uz
+- Website and downloads: https://fastgram.uz/?from=github
 - Privacy policy: https://fastgram.uz/privacy.html
 - Questions: https://t.me/Fastgram_FAQbot
 
